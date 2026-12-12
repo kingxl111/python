@@ -1,0 +1,14 @@
+[
+  {
+    "token": "replace-with-random-student-token",
+    "role": "student",
+    "subject": "student-001",
+    "assignment_ids": []
+  },
+  {
+    "token": "replace-with-random-teacher-token",
+    "role": "teacher",
+    "subject": "teacher-001",
+    "assignment_ids": ["assignment-01"]
+  }
+]

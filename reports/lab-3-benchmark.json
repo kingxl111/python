@@ -1,0 +1,83 @@
+{
+  "trajectory": "Backend",
+  "level": "основной",
+  "environment": {
+    "python": "3.14.4 (main, Apr  7 2026, 13:13:20) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O"
+  },
+  "parameters": {
+    "seed": 42,
+    "repeats": 3,
+    "jobs": 20,
+    "delay_seconds": 0.005,
+    "concurrency_limit": 3,
+    "cpu_rounds": 200
+  },
+  "load_model": "Одинаковые синтетические сдачи; исполнитель с задержкой I/O; время включает постановку и ожидание всех результатов",
+  "service": {
+    "sequential": {
+      "wall_seconds_runs": [
+        0.11650516703957692,
+        0.11521774996072054,
+        0.12090762500884011
+      ],
+      "wall_seconds_median": 0.11650516703957692,
+      "throughput_jobs_per_second_runs": [
+        171.66620595639316,
+        173.58436531539888,
+        165.41553933044096
+      ],
+      "throughput_jobs_per_second_median": 171.66620595639316,
+      "errors_runs": [
+        0,
+        0,
+        0
+      ]
+    },
+    "threads": {
+      "wall_seconds_runs": [
+        0.0444913330138661,
+        0.04277970903785899,
+        0.043185041984543204
+      ],
+      "wall_seconds_median": 0.043185041984543204,
+      "throughput_jobs_per_second_runs": [
+        449.52575356118984,
+        467.51136110581047,
+        463.1233195780706
+      ],
+      "throughput_jobs_per_second_median": 463.1233195780706,
+      "errors_runs": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "cpu_comparison": {
+    "sequential": {
+      "wall_seconds_runs": [
+        0.08419916598359123,
+        0.08421970799099654,
+        0.08447462500771508
+      ],
+      "wall_seconds_median": 0.08421970799099654
+    },
+    "threads": {
+      "wall_seconds_runs": [
+        0.08563120901817456,
+        0.08534604200394824,
+        0.08537920896196738
+      ],
+      "wall_seconds_median": 0.08537920896196738
+    },
+    "processes": {
+      "wall_seconds_runs": [
+        0.23689220799133182,
+        0.2049252080032602,
+        0.19631229201331735
+      ],
+      "wall_seconds_median": 0.2049252080032602
+    }
+  }
+}

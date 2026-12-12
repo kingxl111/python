@@ -8,13 +8,21 @@ version = "0.1.0"
 description = "Учебная система приёма лабораторных работ с заменяемыми анализаторами"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.12,<3"]
+dependencies = [
+    "alembic>=1.14,<2",
+    "asyncpg>=0.30,<1",
+    "fastapi>=0.115,<1",
+    "pydantic>=2.12,<3",
+    "sqlalchemy[asyncio]>=2.0,<3",
+    "uvicorn>=0.34,<1",
+]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "build>=1.2"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "build>=1.2", "httpx2>=2,<3"]
 
 [project.scripts]
 lab-checker = "lab_checker.cli:main"
+lab-checker-api = "lab_checker.http_api:run"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/lab_checker"]
