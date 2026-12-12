@@ -5,6 +5,7 @@ from typing import Literal
 
 ContentField = Literal["text", "code"]
 FindingKind = Literal["similarity", "rubric_feedback", "processing_error"]
+JobStatus = Literal["queued", "running", "succeeded", "failed", "canceled", "timeout"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,3 +67,19 @@ class AnalysisReport:
     findings: tuple[Finding, ...]
     created_at: str
     review_required: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisJob:
+    job_id: str
+    submission_id: str
+    submission_hash: str
+    analyzer_id: str
+    config_hash: str
+    status: JobStatus
+    attempt_no: int
+    created_at: str
+    started_at: str | None
+    finished_at: str | None
+    idempotency_key: str
+    error: str | None = None

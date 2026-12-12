@@ -22,3 +22,15 @@ class AnalysisFailure(Exception):
 
 class ConfigurationError(Exception):
     """Конфигурация приложения некорректна; обнаруживается до обработки данных."""
+
+
+class QueueOverflow(Exception):
+    """Очередь заполнена; задание не принято, сдача остаётся сохранённой."""
+
+
+class ObjectNotFound(Exception):
+    """Запрошенный объект отсутствует."""
+
+
+class AccessDenied(Exception):
+    """Пользователь не имеет доступа к существующему объекту."""
