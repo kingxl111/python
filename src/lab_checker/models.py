@@ -6,6 +6,7 @@ from typing import Literal
 ContentField = Literal["text", "code"]
 FindingKind = Literal["similarity", "rubric_feedback", "processing_error"]
 JobStatus = Literal["queued", "running", "succeeded", "failed", "canceled", "timeout"]
+DecisionOutcome = Literal["no_issue", "needs_clarification", "policy_violation"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,3 +84,24 @@ class AnalysisJob:
     finished_at: str | None
     idempotency_key: str
     error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisAttempt:
+    job_id: str
+    attempt_no: int
+    status: JobStatus
+    started_at: str
+    finished_at: str | None
+    duration_ms: float | None
+    error_code: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class TeacherDecision:
+    decision_id: str
+    report_id: str
+    teacher_id: str
+    outcome: DecisionOutcome
+    rationale: str
+    created_at: str

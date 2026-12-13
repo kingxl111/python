@@ -3,7 +3,8 @@ from collections.abc import Callable, Coroutine
 
 import pytest
 from conftest import RAW_EXAMPLE, changed
-from sqlalchemy import event
+from sqlalchemy import event, text
+from sqlalchemy.exc import IntegrityError
 
 from lab_checker.analysis import AnalysisContext
 from lab_checker.analyzers import LengthAnalyzer
@@ -66,7 +67,7 @@ def test_submission_job_and_report_survive_restart(
     run(scenario())
 
 
-def test_report_commit_failure_rolls_back_status(
+def test_report_insert_failure_rolls_back_status(
     store_factory: Callable[[], SQLAlchemyJobStore], assignment: Assignment
 ) -> None:
     async def scenario() -> None:
@@ -86,7 +87,7 @@ def test_report_commit_failure_rolls_back_status(
             context: object,
             executemany: bool,
         ) -> None:
-            if statement.upper().startswith("INSERT INTO ANALYSIS_REPORTS"):
+            if statement.upper().startswith("INSERT INTO") and "analysis_reports" in statement:
                 raise RuntimeError("Смоделированный сбой записи отчёта")
 
         event.listen(store.database.engine.sync_engine, "before_cursor_execute", fail_report_insert)
@@ -105,7 +106,7 @@ def test_report_commit_failure_rolls_back_status(
     run(scenario())
 
 
-def test_restart_marks_unfinished_jobs_failed(
+def test_restart_fails_unfinished_job_when_attempts_are_exhausted(
     store_factory: Callable[[], SQLAlchemyJobStore], assignment: Assignment
 ) -> None:
     async def scenario() -> None:
@@ -114,12 +115,48 @@ def test_restart_marks_unfinished_jobs_failed(
         await store.save_submission(submission)
         job = job_for(submission, assignment)
         await store.create_job(job)
-        assert await store.fail_unfinished() == 1
+        await store.change_status(job.job_id, ("queued",), "running")
+        assert await store.recover_unfinished(max_attempts=1) == ()
         restored = await store.get_job(job.job_id)
         assert restored is not None
         assert restored.status == "failed"
         assert restored.finished_at is not None
         assert "перезапуском" in (restored.error or "")
+        attempts = await store.list_attempts(job.job_id)
+        assert len(attempts) == 1
+        assert attempts[0].error_code == "interrupted"
+        await store.close()
+
+    run(scenario())
+
+
+def test_deferred_constraint_fails_at_commit(
+    store_factory: Callable[[], SQLAlchemyJobStore], assignment: Assignment
+) -> None:
+    async def scenario() -> None:
+        store = store_factory()
+        submission = parse_submission(RAW_EXAMPLE)
+        await store.save_submission(submission)
+        job = job_for(submission, assignment)
+        await store.create_job(job)
+        await store.change_status(job.job_id, ("queued",), "running")
+        report = LengthAnalyzer().analyze(submission, AnalysisContext(assignment))
+        engine = store.database.engine
+        schema = engine.get_execution_options()["schema_translate_map"][None]
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    f"ALTER TABLE {schema}.analysis_reports ADD CONSTRAINT deferred_check "
+                    f"FOREIGN KEY (report_id) REFERENCES {schema}.analysis_jobs(job_id) "
+                    "DEFERRABLE INITIALLY DEFERRED"
+                )
+            )
+        with pytest.raises(IntegrityError, match="deferred_check"):
+            await store.save_success(job.job_id, report)
+        restored = await store.get_job(job.job_id)
+        assert restored is not None and restored.status == "running"
+        assert not await store.list_reports(job.submission_id)
+        assert (await store.list_attempts(job.job_id))[0].finished_at is None
         await store.close()
 
     run(scenario())

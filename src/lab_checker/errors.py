@@ -17,7 +17,18 @@ class SubmissionError(Exception):
 
 
 class AnalysisFailure(Exception):
-    """Анализ невозможен либо его результат нарушает контракт отчёта."""
+    """Постоянная ошибка анализа либо нарушение контракта отчёта."""
+
+    def __init__(self, message: str, *, error_code: str = "analysis_error") -> None:
+        super().__init__(message)
+        self.error_code = error_code
+
+
+class TransientAnalysisError(AnalysisFailure):
+    """Временная ошибка, для которой разрешён ограниченный повтор."""
+
+    def __init__(self, message: str, *, error_code: str = "transient_error") -> None:
+        super().__init__(message, error_code=error_code)
 
 
 class ConfigurationError(Exception):
@@ -26,6 +37,10 @@ class ConfigurationError(Exception):
 
 class QueueOverflow(Exception):
     """Очередь заполнена; задание не принято, сдача остаётся сохранённой."""
+
+
+class ServiceUnavailable(Exception):
+    """Исполнитель или зависимость временно не готовы принимать запросы."""
 
 
 class ObjectNotFound(Exception):

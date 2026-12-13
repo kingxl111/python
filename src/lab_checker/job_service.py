@@ -4,12 +4,19 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lab_checker.analysis import AnalysisContext
 from lab_checker.errors import AccessDenied, AnalysisFailure, ObjectNotFound, SubmissionError
 from lab_checker.execution import AnalysisExecutor
 from lab_checker.hashing import submission_hash
 from lab_checker.job_store import JobStore, utc_now
-from lab_checker.models import AnalysisJob, AnalysisReport, Assignment, Submission
+from lab_checker.models import (
+    AnalysisJob,
+    AnalysisReport,
+    Assignment,
+    DecisionOutcome,
+    Submission,
+    TeacherDecision,
+)
+from lab_checker.observability import JobSummary
 from lab_checker.parsing import validate_submission_input
 from lab_checker.services import Acceptance
 
@@ -37,8 +44,10 @@ class JobService:
         await self.executor.start()
 
     async def stop(self) -> None:
-        await self.executor.stop()
-        await self.store.close()
+        try:
+            await self.executor.stop()
+        finally:
+            await self.store.close()
 
     async def submit(self, raw: object, student_id: str) -> Acceptance:
         submission = validate_submission_input(raw).to_domain()
@@ -66,7 +75,7 @@ class JobService:
         if assignment is None:
             raise AnalysisFailure("Задание для сдачи не описано")
         digest = submission_hash(submission)
-        config_hash = AnalysisContext(assignment).config_hash
+        config_hash = self.executor.context_for(assignment, analyzer_id).config_hash
         previous = await self.store.find_job(idempotency_key)
         if previous is not None:
             return EnqueueResult(
@@ -122,10 +131,45 @@ class JobService:
         )
         if changed is None:
             return await self.require_job(job_id)
-        if job.status == "running":
-            self.executor.cancel_running(job_id)
+        self.executor.cancel_running(job_id)
         return changed
 
     async def reports(self, submission_id: str) -> tuple[AnalysisReport, ...]:
         await self.require_submission(submission_id)
         return await self.store.list_reports(submission_id)
+
+    async def require_report(self, report_id: str) -> AnalysisReport:
+        report = await self.store.get_report(report_id)
+        if report is None:
+            raise ObjectNotFound("Отчёт не найден")
+        return report
+
+    async def decide(
+        self,
+        report_id: str,
+        teacher_id: str,
+        outcome: DecisionOutcome,
+        rationale: str,
+    ) -> TeacherDecision:
+        await self.require_report(report_id)
+        if outcome == "policy_violation" and not rationale.strip():
+            raise SubmissionError(
+                "schema_error", "rationale", "Для policy_violation требуется обоснование"
+            )
+        decision = TeacherDecision(
+            decision_id=str(uuid.uuid4()),
+            report_id=report_id,
+            teacher_id=teacher_id,
+            outcome=outcome,
+            rationale=rationale,
+            created_at=utc_now(),
+        )
+        await self.store.save_decision(decision)
+        return decision
+
+    async def decisions(self, submission_id: str) -> tuple[TeacherDecision, ...]:
+        await self.require_submission(submission_id)
+        return await self.store.list_decisions(submission_id)
+
+    async def summary(self) -> JobSummary:
+        return await self.store.summary()

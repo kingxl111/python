@@ -1,0 +1,67 @@
+{
+  "trajectory": "Backend",
+  "level": "основной",
+  "environment": {
+    "python": "3.14.4 (main, Apr  7 2026, 13:13:20) [Clang 21.0.0 (clang-2100.0.123.102)]",
+    "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O"
+  },
+  "parameters": {
+    "seed": 42,
+    "repeats": 3,
+    "jobs": 20,
+    "concurrency_limit": 3,
+    "backoff_seconds": 0.001,
+    "jitter_seconds": 0.001
+  },
+  "load_model": "Синтетические сдачи ЛР 3; в retry-режиме каждая первая попытка получает управляемую transient-ошибку, вторая успешно завершается",
+  "results": {
+    "without_retries": {
+      "wall_seconds_median": 0.0037045409553684294,
+      "wall_seconds_runs": [
+        0.004305040987674147,
+        0.0037045409553684294,
+        0.003570791974198073
+      ],
+      "throughput_jobs_per_second_median": 5398.779562962324,
+      "throughput_jobs_per_second_runs": [
+        4645.716511703935,
+        5398.779562962324,
+        5600.998362412751
+      ],
+      "errors_runs": [
+        0,
+        0,
+        0
+      ],
+      "retries_runs": [
+        0,
+        0,
+        0
+      ]
+    },
+    "one_retry_per_job": {
+      "wall_seconds_median": 0.013667042017914355,
+      "wall_seconds_runs": [
+        0.013667042017914355,
+        0.014709083014167845,
+        0.013501416018698364
+      ],
+      "throughput_jobs_per_second_median": 1463.3744429690485,
+      "throughput_jobs_per_second_runs": [
+        1463.3744429690485,
+        1359.7040672580285,
+        1481.3261047805374
+      ],
+      "errors_runs": [
+        0,
+        0,
+        0
+      ],
+      "retries_runs": [
+        20,
+        20,
+        20
+      ]
+    }
+  }
+}

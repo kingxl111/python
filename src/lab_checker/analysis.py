@@ -46,19 +46,19 @@ class Analyzer(Protocol):
 AnalyzerFactory = Callable[[], Analyzer]
 
 
-def _check_evidence(evidence: object, submission: Submission) -> None:
+def _check_evidence(evidence: object, submission: Submission, counts: dict[str, int]) -> None:
     if not isinstance(evidence, Evidence):
         raise AnalysisFailure("Ожидается Evidence")
     if evidence.submission_id != submission.submission_id or evidence.field not in ("text", "code"):
         raise AnalysisFailure("Evidence ссылается на неизвестный объект или поле")
     if type(evidence.start_line) is not int or type(evidence.end_line) is not int:
         raise AnalysisFailure("Номер строки должен быть int")
-    line_count = len(getattr(submission, evidence.field).splitlines())
+    line_count = counts[evidence.field]
     if not 1 <= evidence.start_line <= evidence.end_line <= line_count:
         raise AnalysisFailure("Evidence выходит за границы исходного текста")
 
 
-def _check_finding(finding: object, submission: Submission) -> None:
+def _check_finding(finding: object, submission: Submission, counts: dict[str, int]) -> None:
     if not isinstance(finding, Finding):
         raise AnalysisFailure("Ожидается Finding")
     if finding.kind not in FINDING_KINDS:
@@ -73,7 +73,7 @@ def _check_finding(finding: object, submission: Submission) -> None:
     if not isinstance(finding.evidence, tuple):
         raise AnalysisFailure("evidence должен быть кортежем")
     for evidence in finding.evidence:
-        _check_evidence(evidence, submission)
+        _check_evidence(evidence, submission, counts)
 
 
 def validate_report(report: object, submission: Submission, context: AnalysisContext) -> None:
@@ -98,8 +98,9 @@ def validate_report(report: object, submission: Submission, context: AnalysisCon
         raise AnalysisFailure("Часовой пояс времени отчёта обязателен")
     if not isinstance(report.findings, tuple):
         raise AnalysisFailure("findings должен быть кортежем")
+    counts = {"code": len(submission.code.splitlines()), "text": len(submission.text.splitlines())}
     for finding in report.findings:
-        _check_finding(finding, submission)
+        _check_finding(finding, submission, counts)
 
 
 def make_report(

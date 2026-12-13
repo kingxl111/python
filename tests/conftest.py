@@ -2,12 +2,14 @@ import asyncio
 import copy
 import json
 import os
+import uuid
 from collections.abc import Callable, Coroutine, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from sqlalchemy.schema import CreateSchema, DropSchema
 
 from lab_checker.analysis import AnalysisContext
 from lab_checker.bootstrap import Application, build_application
@@ -58,24 +60,39 @@ def store_factory() -> Iterator[Callable[[], SQLAlchemyJobStore]]:
         "LAB_CHECKER_TEST_DATABASE_URL",
         "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/lab_checker_test",
     )
+    name = make_url(url).database or ""
+    if not name.endswith("_test") or url == os.environ.get("LAB_CHECKER_DATABASE_URL"):
+        raise ValueError("Нужна отдельная тестовая БД с суффиксом _test")
+    schema = "test_" + uuid.uuid4().hex
     databases: list[Database] = []
 
-    async def reset() -> None:
-        database = Database(url)
-        async with database.engine.begin() as connection:
-            await connection.run_sync(Base.metadata.create_all)
-            await connection.execute(
-                text("TRUNCATE analysis_reports, analysis_jobs, submissions CASCADE")
-            )
-        await database.close()
+    async def prepare() -> None:
+        database = Database(url, schema=schema)
+        try:
+            async with database.engine.begin() as connection:
+                await connection.execute(CreateSchema(schema))
+                await connection.run_sync(Base.metadata.create_all)
+        finally:
+            await database.close()
 
-    run_async(reset())
+    async def cleanup() -> None:
+        database = Database(url)
+        try:
+            async with database.engine.begin() as connection:
+                await connection.execute(DropSchema(schema, cascade=True))
+        finally:
+            await database.close()
+
+    run_async(prepare())
 
     def factory() -> SQLAlchemyJobStore:
-        database = Database(url)
+        database = Database(url, schema=schema)
         databases.append(database)
         return SQLAlchemyJobStore(database)
 
-    yield factory
-    for database in databases:
-        run_async(database.close())
+    try:
+        yield factory
+    finally:
+        for database in databases:
+            run_async(database.close())
+        run_async(cleanup())
