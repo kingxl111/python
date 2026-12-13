@@ -174,3 +174,90 @@ def test_cancel_running_job_through_http(
         assert restored.json()["status"] == "canceled"
         reports = client.get("/submissions/sub-001/reports", headers=STUDENT)
         assert reports.json() == {"reports": []}
+
+
+def test_teacher_decisions_history_feedback_and_health(
+    client: TestClient, store_factory: Callable[[], SQLAlchemyJobStore], auth_path: Path
+) -> None:
+    assert client.get("/health/live").json() == {"status": "ok"}
+    assert client.get("/health/ready").json() == {"status": "ready"}
+    assert client.post("/submissions", json=RAW_EXAMPLE, headers=STUDENT).status_code == 201
+    accepted = client.post(
+        "/submissions/sub-001/analysis",
+        json={"analyzer_id": "length", "idempotency_key": "decision-key"},
+        headers=STUDENT,
+    )
+    assert accepted.status_code == 202
+    wait_for_success(client, accepted.json()["job_id"])
+    assert client.get("/submissions/sub-001/decisions", headers=STUDENT).json() == {"decisions": []}
+
+    report = client.get("/submissions/sub-001/reports", headers=TEACHER).json()["reports"][0]
+    path = f"/reports/{report['report_id']}/decisions"
+    violation = {"outcome": "policy_violation", "rationale": "   "}
+    assert client.post(path, json=violation, headers=TEACHER).status_code == 422
+    assert (
+        client.post(
+            path, json={"outcome": "no_issue", "rationale": ""}, headers=STUDENT
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            path, json={"outcome": "no_issue", "rationale": ""}, headers=OTHER_TEACHER
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post("/reports/missing/decisions", json=violation, headers=TEACHER).status_code
+        == 404
+    )
+
+    first = client.post(
+        path,
+        json={"outcome": "needs_clarification", "rationale": "Нужно устное пояснение"},
+        headers=TEACHER,
+    )
+    assert first.status_code == 201
+    second = client.post(
+        path,
+        json={"outcome": "policy_violation", "rationale": "Подтверждено ручным разбором"},
+        headers=TEACHER,
+    )
+    assert second.status_code == 201
+    assert second.json()["rationale"] == "Подтверждено ручным разбором"
+    assert first.json()["decision_id"] != second.json()["decision_id"]
+
+    feedback = client.get("/submissions/sub-001/decisions", headers=STUDENT)
+    assert feedback.status_code == 200
+    assert len(feedback.json()["decisions"]) == 2
+    assert client.get("/submissions/sub-001/decisions", headers=OTHER_STUDENT).status_code == 403
+    assert client.post(path, json=violation, headers=OTHER_STUDENT).status_code == 403
+    summary = client.get("/jobs/summary", headers=TEACHER)
+    assert summary.status_code == 200
+    assert summary.json()["status_counts"]["succeeded"] == 1
+    assert client.get("/jobs/summary", headers=STUDENT).status_code == 403
+
+    config = APIConfig(
+        database_url="postgresql+asyncpg://unused:unused@127.0.0.1/unused",
+        assignments_path=DATA / "assignments.json",
+        auth_path=auth_path,
+    )
+    with TestClient(create_app(config, store=store_factory())) as restarted:
+        restored = restarted.get("/submissions/sub-001/decisions", headers=STUDENT)
+        assert restored.status_code == 200
+        assert restored.json() == feedback.json()
+
+
+@pytest.mark.parametrize("analyzer", ["similarity", "template"])
+def test_isolated_analyzers(client: TestClient, analyzer: str) -> None:
+    assert client.post("/submissions", json=RAW_EXAMPLE, headers=STUDENT).status_code == 201
+    result = client.post(
+        "/submissions/sub-001/analysis",
+        json={"analyzer_id": analyzer, "idempotency_key": analyzer},
+        headers=STUDENT,
+    )
+    wait_for_success(client, result.json()["job_id"])
+    reports = client.get("/submissions/sub-001/reports", headers=STUDENT).json()["reports"]
+    assert len(reports) == 1
+    assert reports[0]["analyzer_id"] == analyzer
+    assert reports[0]["config_hash"] == result.json()["config_hash"]

@@ -78,8 +78,9 @@ def load_assignments(path: Path) -> dict[str, Assignment]:
 
 def similarity_config(assignments: dict[str, Assignment]) -> SimilarityConfig:
     return SimilarityConfig(
+        threshold=1 / 15,  # Порог на настройке из reports/lab-2-experiment.json.
         rules=tuple(
             TemplateRule(assignment_id, assignment.allowed_template)
             for assignment_id, assignment in sorted(assignments.items())
-        )
+        ),
     )
